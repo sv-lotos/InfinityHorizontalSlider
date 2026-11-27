@@ -1,5 +1,7 @@
 # Vanilla JS Infinite Carousel with control/steps/inertia/autoscroll
 
+[demo](https://codepen.io/editor/sv-lotos/pen/01a21f22-b791-7047-abb4-33c323936e26)
+
 A dependency-free horizontal JavaScript carousel with optional infinite looping, pagination, snap-to-slide navigation, automatic movement, touch and mouse dragging, and inertial scrolling.
 
 The carousel is written in vanilla JavaScript and does not require jQuery or any third-party library.
