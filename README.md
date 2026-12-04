@@ -88,6 +88,7 @@ Slide widths, gaps, backgrounds, borders, and responsive sizing are intentionall
 | `infinity-loop-slider` | Initializes an infinite carousel. |
 | `pagination` | Creates pagination indicators. |
 | `snap` | Enables slide snapping. In this initializer, inertia is disabled when `snap` is present. |
+| `add-controls-button` | Creates controls button. |
 | `autoSpeed-2` | Automatic movement at 2 pixels per second. |
 | `autoSpeed-0.5` | Automatic movement at 0.5 pixels per second. |
 | `autoSpeed--2` | Automatic movement in the reverse direction at 2 pixels per second. |
