@@ -12,6 +12,7 @@ The carousel is written in vanilla JavaScript and does not require jQuery or any
 - Infinite looping built from slide clones, with the clone count adjusted to the viewport and limited by `maxClones`.
 - Slides can have different widths; the active slide is determined by its center.
 - Optional pagination indicators with active-state and keyboard handling.
+- Optional external previous/next buttons, plus automatic button generation with `add-controls-button`; controls work with mouse, touch, pen, and keyboard.
 - Optional snap mode that settles navigation on slide centers.
 - Automatic movement specified in pixels per second or as a percentage of the carousel viewport per second.
 - Mouse and pen dragging through Pointer Events, plus dedicated Touch Events handling for touch screens, including iOS Safari.
@@ -24,9 +25,9 @@ The carousel is written in vanilla JavaScript and does not require jQuery or any
 
 ## Files
 
-- `js.js` — the carousel engine.
-- `js.min.js` — minified version.
+- `carousel.js` — the carousel engine.
 - `init-all-infinite-carousels.js` — optional class-based initializer.
+- `carousel-controls.css` — optional baseline styles for navigation buttons and the automatically generated controls row.
 
 ## Quick start
 
@@ -39,7 +40,7 @@ Load the engine before the initializer. Use regular script tags; the files are n
     <article class="slide">Slide 3</article>
 </div>
 
-<script src="js.js"></script>
+<script src="carousel.js"></script>
 <script src="init-all-infinite-carousels.js"></script>
 <script>
     if (document.readyState === 'loading')
@@ -53,7 +54,7 @@ Load the engine before the initializer. Use regular script tags; the files are n
 </script>
 ```
 
-The initializer scans for `.infinity-slider` and `.infinity-loop-slider` elements and reads its settings from CSS classes.
+The initializer scans for `.infinity-slider` and `.infinity-loop-slider` elements and reads its settings from CSS classes. It does not require the optional controls stylesheet unless you use external navigation buttons.
 
 ## Required layout CSS
 
@@ -88,7 +89,7 @@ Slide widths, gaps, backgrounds, borders, and responsive sizing are intentionall
 | `infinity-loop-slider` | Initializes an infinite carousel. |
 | `pagination` | Creates pagination indicators. |
 | `snap` | Enables slide snapping. In this initializer, inertia is disabled when `snap` is present. |
-| `add-controls-button` | Creates controls button. |
+| `add-controls-button` | Automatically creates any missing previous/next buttons in a separate sibling row in the carousel parent. When pagination is enabled, the controls row appears after pagination. |
 | `autoSpeed-2` | Automatic movement at 2 pixels per second. |
 | `autoSpeed-0.5` | Automatic movement at 0.5 pixels per second. |
 | `autoSpeed--2` | Automatic movement in the reverse direction at 2 pixels per second. |
@@ -97,7 +98,41 @@ Slide widths, gaps, backgrounds, borders, and responsive sizing are intentionall
 
 If more than one `autoSpeed-*` class is present, the last matching class in the element's class list is used. Without an `autoSpeed-*` class, automatic movement is disabled.
 
-The class-based initializer configures `infinite`, `pagination`, `snap`, `inertia`, and `autoSpeed`. Use the options object described below for advanced settings such as `paginationContainer`, `animDuration`, or `maxClones`.
+The class-based initializer supports two ways to add previous/next navigation:
+
+**1. Generate the buttons automatically** by adding `add-controls-button` to the carousel track. The initializer creates a separate `.infinity-slider-controls` sibling row in the carousel parent, with any missing buttons. If pagination is enabled, the pagination row remains between the track and navigation controls:
+
+- `.infinity-slider-prev` — previous slide.
+- `.infinity-slider-next` — next slide.
+
+```html
+<div class="gallery infinity-loop-slider pagination snap add-controls-button">
+    <article class="slide">Slide 1</article>
+    <article class="slide">Slide 2</article>
+    <article class="slide">Slide 3</article>
+</div>
+```
+
+The generated controls are ordinary HTML buttons. They are not inserted into the carousel track, and the engine does not modify the track's slide markup. The generated control container is removed when the carousel instance is destroyed. Calling `initAllInfiniteCarousels()` again recreates it without accumulating duplicate controls.
+
+**2. Provide your own buttons** with `.infinity-slider-prev` and `.infinity-slider-next`. Place them outside the slider in a shared wrapper. The nearest wrapper containing exactly one carousel track is used to find them. For clarity, an explicit `.infinity-carousel` wrapper is recommended, especially when a page contains several carousels. If `add-controls-button` is also present, existing external buttons are reused and only missing buttons are generated.
+
+```html
+<div class="infinity-carousel">
+    <div class="carousel-controls">
+        <button class="infinity-slider-prev" type="button" aria-label="Previous slide">←</button>
+        <button class="infinity-slider-next" type="button" aria-label="Next slide">→</button>
+    </div>
+
+    <div class="gallery infinity-loop-slider pagination snap">
+        <article class="slide">Slide 1</article>
+        <article class="slide">Slide 2</article>
+        <article class="slide">Slide 3</article>
+    </div>
+</div>
+```
+
+Use the options object described below for advanced settings such as `paginationContainer`, `animDuration`, or `maxClones`.
 
 Calling `initAllInfiniteCarousels()` again is safe: the carousel engine destroys an existing instance on a matched element before creating its replacement.
 
@@ -114,7 +149,9 @@ const carousel = initInfiniteCarousel('.my-carousel', {
     snap: false,
     animDuration: 400,
     inertia: 0.95,
-    maxClones: 24
+    maxClones: 24,
+    prevButton: document.querySelector('.infinity-slider-prev'),
+    nextButton: document.querySelector('.infinity-slider-next')
 });
 ```
 
@@ -138,6 +175,8 @@ When exactly one element is matched, the function returns one carousel instance.
 | `animDuration` | Number | `400` | Navigation animation duration in milliseconds. Set to `0` for immediate navigation. |
 | `inertia` | Boolean or number | `false` | Enables inertial movement after dragging. `true` uses a decay factor of `0.95`; a number from `0` to below `1` sets the factor directly. Higher values coast longer. |
 | `maxClones` | Number | `24` | Maximum number of full clone sets created on each side in infinite mode. The value is limited to the range 1–100. |
+| `prevButton` | Element | `null` | External previous-slide control. The engine attaches a click listener and removes it on `destroy()`. |
+| `nextButton` | Element | `null` | External next-slide control. The engine attaches a click listener and removes it on `destroy()`. |
 
 ### Legacy call forms
 
@@ -166,7 +205,7 @@ The instance returned by `initInfiniteCarousel()` exposes:
 | `play()` | Removes the explicit user pause. Other automatic pause conditions, such as hover or an off-screen carousel, still apply. |
 | `pause()` | Pauses automatic movement until `play()` is called. |
 | `refresh()` | Re-measures the carousel and detects added, removed, or reordered direct-child slides. Call it after changing the slide DOM. |
-| `destroy()` | Stops animations and observers, removes generated clones and listeners, and restores the original styles, attributes, classes, and external pagination content. |
+| `destroy()` | Stops animations and observers, removes generated clones, listeners, and automatically generated navigation controls, and restores the original styles, attributes, classes, and external pagination content. |
 
 Example:
 
@@ -182,6 +221,10 @@ gallery.refresh();
 // When the carousel is no longer needed:
 gallery.destroy();
 ```
+
+## Navigation button styling
+
+The class initializer can create navigation buttons automatically when the track has `add-controls-button`, or connect your own buttons with `.infinity-slider-prev` and `.infinity-slider-next`. The optional `carousel-controls.css` file provides neutral baseline styling for both button types and the generated control row. It does not style the track or slides. Buttons can also be passed directly as `prevButton` and `nextButton` in the options object.
 
 ## Pagination styling
 
