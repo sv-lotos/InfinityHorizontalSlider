@@ -34,6 +34,7 @@
     justify-content: space-between;
     padding: 0 1em;
     box-sizing: border-box;
+	pointer-events: none;
 }
 .infinity-slider-prev,
 .infinity-slider-next {
@@ -50,6 +51,7 @@
     -webkit-tap-highlight-color: transparent;
     transition: all .2s ease;
     opacity: .67;
+	pointer-events: auto;
 }
 .infinity-slider-next{
 	transform:scaleX(-1);
