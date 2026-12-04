@@ -159,7 +159,7 @@ function initAllInfiniteCarousels()
 		var controls = findControls(element);
 		var generatedControls = [];
 
-		if (classes.contains('ADD-CONTROLS-BUTTON'))
+		if (classes.contains('add-controls-button'))
 		{
 			var generated = createGeneratedControls(element, controls);
 
