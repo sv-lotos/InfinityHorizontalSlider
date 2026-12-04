@@ -58,7 +58,10 @@ function initInfiniteCarousel(sel, a, b)
 		paginationContainer: opt.paginationContainer || null,
 		animDuration: opt.animDuration !== undefined ? Math.max(0, Number(opt.animDuration) || 0) : 400,
 		inertia: inertia,
-		maxClones: maxClones
+		maxClones: maxClones,
+		prevButton: opt.prevButton || null,
+		nextButton: opt.nextButton || null,
+		generatedControls: Array.isArray(opt.generatedControls) ? opt.generatedControls.slice() : []
 	};
 
 	let nodes;
@@ -1550,6 +1553,14 @@ function createCarousel(sl, o)
 		destroyPagination();
 		removeListeners(listeners);
 		clearClones();
+
+		o.generatedControls.forEach(function (controls)
+		{
+			if (controls && controls.parentNode)
+			{
+				controls.parentNode.removeChild(controls);
+			}
+		});
 		restoreAttributes();
 		restoreStyles();
 
@@ -1601,6 +1612,24 @@ function createCarousel(sl, o)
 		refresh: refresh,
 		destroy: destroy
 	};
+
+	if (o.prevButton && typeof o.prevButton.addEventListener === 'function' && o.prevButton !== sl && !sl.contains(o.prevButton))
+	{
+		addListener(o.prevButton, 'click', function (e)
+		{
+			e.preventDefault();
+			api.prev();
+		}, false, listeners);
+	}
+
+	if (o.nextButton && typeof o.nextButton.addEventListener === 'function' && o.nextButton !== sl && !sl.contains(o.nextButton) && o.nextButton !== o.prevButton)
+	{
+		addListener(o.nextButton, 'click', function (e)
+		{
+			e.preventDefault();
+			api.next();
+		}, false, listeners);
+	}
 
 	O = Array.from(sl.children).filter(function (el)
 	{
@@ -1821,6 +1850,8 @@ function createCarousel(sl, o)
 		}, false, listeners);
 	}
 
+	/* Touch Events обрабатываются отдельно во всех браузерах. Это надёжнее для iOS Safari,
+	   где Pointer Events могут получить pointercancel во время горизонтального жеста. */
 	addListener(sl, 'touchstart', function (e)
 	{
 		if (!e.changedTouches || !e.changedTouches.length)
