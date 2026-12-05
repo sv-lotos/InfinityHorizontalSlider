@@ -1,32 +1,23 @@
-var infinityCarouselGeneratedControls = new WeakMap();
-
 function initAllInfiniteCarousels()
 {
-	function removeGeneratedControls(slider)
+	function findExternalControls(root, slider, selector)
 	{
-		var container = infinityCarouselGeneratedControls.get(slider);
-
-		if (container && container.parentNode)
-		{
-			container.parentNode.removeChild(container);
-		}
-
-		infinityCarouselGeneratedControls.delete(slider);
-	}
-
-	function findExternalControl(root, slider, selector)
-	{
+		var found = [];
 		var controls = root.querySelectorAll(selector);
 
 		for (var i = 0; i < controls.length; i++)
 		{
-			if (!slider.contains(controls[i]) && !controls[i].closest('[data-infinity-generated-controls]'))
+			var control = controls[i];
+			var generated = control.closest ? control.closest('[data-infinity-generated-controls]') : null;
+			var scope = control.closest ? control.closest('.infinity-carousel') : null;
+
+			if (!slider.contains(control) && !generated && (!scope || scope === root))
 			{
-				return controls[i];
+				found.push(control);
 			}
 		}
 
-		return null;
+		return found;
 	}
 
 	function findControls(slider)
@@ -40,10 +31,10 @@ function initAllInfiniteCarousels()
 
 			if (sliders.length === 1 && sliders[0] === slider)
 			{
-				var prevButton = findExternalControl(root, slider, '.infinity-slider-prev');
-				var nextButton = findExternalControl(root, slider, '.infinity-slider-next');
+				var prevButton = findExternalControls(root, slider, '.infinity-slider-prev');
+				var nextButton = findExternalControls(root, slider, '.infinity-slider-next');
 
-				if (prevButton || nextButton || isScope)
+				if (prevButton.length || nextButton.length || isScope)
 				{
 					return {
 						prevButton: prevButton,
@@ -54,9 +45,10 @@ function initAllInfiniteCarousels()
 			else if (isScope)
 			{
 				console.warn('carousel: .infinity-carousel must contain exactly one carousel track');
+
 				return {
-					prevButton: null,
-					nextButton: null
+					prevButton: [],
+					nextButton: []
 				};
 			}
 
@@ -69,80 +61,8 @@ function initAllInfiniteCarousels()
 		}
 
 		return {
-			prevButton: null,
-			nextButton: null
-		};
-	}
-
-	function createButton(className, label, symbol, slider)
-	{
-		var button = document.createElement('button');
-
-		button.type = 'button';
-		button.className = className;
-		button.textContent = symbol;
-		button.setAttribute('aria-label', label);
-		button.setAttribute('title', label);
-
-		if (slider.id)
-		{
-			button.setAttribute('aria-controls', slider.id);
-		}
-
-		return button;
-	}
-
-	function createGeneratedControls(slider, controls)
-	{
-		var parent = slider.parentElement;
-
-		if (!parent)
-		{
-			console.warn('carousel: cannot create navigation buttons without a parent element');
-			return {
-				prevButton: controls.prevButton,
-				nextButton: controls.nextButton,
-				container: null
-			};
-		}
-
-		if (controls.prevButton && controls.nextButton)
-		{
-			return {
-				prevButton: controls.prevButton,
-				nextButton: controls.nextButton,
-				container: null
-			};
-		}
-
-		var container = document.createElement('div');
-		container.className = 'infinity-slider-controls';
-		container.setAttribute('data-infinity-generated-controls', '');
-		container.setAttribute('role', 'group');
-		container.setAttribute('aria-label', 'Carousel navigation');
-
-		var prevButton = controls.prevButton;
-		var nextButton = controls.nextButton;
-
-		if (!prevButton)
-		{
-			prevButton = createButton('infinity-slider-prev', 'Previous slide', '←', slider);
-			container.appendChild(prevButton);
-		}
-
-		if (!nextButton)
-		{
-			nextButton = createButton('infinity-slider-next', 'Next slide', '→', slider);
-			container.appendChild(nextButton);
-		}
-
-		parent.insertBefore(container, slider.nextSibling);
-		infinityCarouselGeneratedControls.set(slider, container);
-
-		return {
-			prevButton: prevButton,
-			nextButton: nextButton,
-			container: container
+			prevButton: [],
+			nextButton: []
 		};
 	}
 
@@ -151,25 +71,19 @@ function initAllInfiniteCarousels()
 	for (var i = 0; i < elements.length; i++)
 	{
 		var element = elements[i];
-
-		removeGeneratedControls(element);
-
 		var classes = element.classList;
 		var snap = classes.contains('snap');
+		var addControlButtons = classes.contains('add-control-buttons');
 		var controls = findControls(element);
-		var generatedControls = [];
+		var controlButton = false;
 
-		if (classes.contains('add-controls-button'))
+		if (addControlButtons || controls.prevButton.length || controls.nextButton.length)
 		{
-			var generated = createGeneratedControls(element, controls);
-
-			controls.prevButton = generated.prevButton;
-			controls.nextButton = generated.nextButton;
-
-			if (generated.container)
-			{
-				generatedControls.push(generated.container);
-			}
+			controlButton = {
+				addControlButtons: addControlButtons,
+				prevButton: controls.prevButton,
+				nextButton: controls.nextButton
+			};
 		}
 
 		var options = {
@@ -177,9 +91,7 @@ function initAllInfiniteCarousels()
 			pagination: classes.contains('pagination'),
 			snap: snap,
 			inertia: !snap,
-			prevButton: controls.prevButton,
-			nextButton: controls.nextButton,
-			generatedControls: generatedControls
+			controlButton: controlButton
 		};
 
 		for (var j = 0; j < classes.length; j++)
