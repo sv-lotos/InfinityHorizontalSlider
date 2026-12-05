@@ -59,9 +59,11 @@ function initInfiniteCarousel(sel, a, b)
 		animDuration: opt.animDuration !== undefined ? Math.max(0, Number(opt.animDuration) || 0) : 400,
 		inertia: inertia,
 		maxClones: maxClones,
-		prevButton: opt.prevButton || null,
-		nextButton: opt.nextButton || null,
-		generatedControls: Array.isArray(opt.generatedControls) ? opt.generatedControls.slice() : []
+		controlButton: opt.controlButton === 'auto' ? { addControlButtons: true, prevButton: null, nextButton: null } : (opt.controlButton && typeof opt.controlButton === 'object' ? {
+			addControlButtons: opt.controlButton.addControlButtons === true,
+			prevButton: opt.controlButton.prevButton || null,
+			nextButton: opt.controlButton.nextButton || null
+		} : false)
 	};
 
 	let nodes;
@@ -111,8 +113,10 @@ function createCarousel(sl, o)
 	const pauses = new Set();
 	const styleSnapshots = new Map();
 	const attrSnapshots = new Map();
+	const classSnapshots = new Map();
 	const listeners = [];
 	const paginationListeners = [];
+	const handledControlEvents = new WeakSet();
 	const initialInscreen = sl.classList.contains('inscreen');
 	let passiveSupported = false;
 
@@ -172,6 +176,9 @@ function createCarousel(sl, o)
 	let lastTouchTime = 0;
 	let ro = null;
 	let io = null;
+	let prevControls = [];
+	let nextControls = [];
+	let generatedControlsContainer = null;
 
 	const spd = (function (value)
 	{
@@ -329,6 +336,42 @@ function createCarousel(sl, o)
 		});
 
 		attrSnapshots.clear();
+	}
+
+	function setManagedClass(el, name, enabled)
+	{
+		if (!el || !el.classList)
+		{
+			return;
+		}
+
+		let saved = classSnapshots.get(el);
+
+		if (!saved)
+		{
+			saved = {};
+			classSnapshots.set(el, saved);
+		}
+
+		if (!(name in saved))
+		{
+			saved[name] = el.classList.contains(name);
+		}
+
+		el.classList.toggle(name, !!enabled);
+	}
+
+	function restoreClasses()
+	{
+		classSnapshots.forEach(function (saved, el)
+		{
+			Object.keys(saved).forEach(function (name)
+			{
+				el.classList.toggle(name, saved[name]);
+			});
+		});
+
+		classSnapshots.clear();
 	}
 
 	function addListener(target, type, handler, options, bucket)
@@ -1027,8 +1070,15 @@ function createCarousel(sl, o)
 
 	function layout(preserveIndex)
 	{
-		if (destroyed || !O.length)
+		if (destroyed)
 		{
+			return;
+		}
+
+		if (!O.length)
+		{
+			ready = false;
+			updateControlsVisibility();
 			return;
 		}
 
@@ -1047,6 +1097,7 @@ function createCarousel(sl, o)
 		if (!sl.clientWidth)
 		{
 			ready = false;
+			updateControlsVisibility();
 			pendingLayoutState = saved;
 			pauses.delete('layout');
 			syncAuto();
@@ -1067,6 +1118,7 @@ function createCarousel(sl, o)
 			if (!(P >= 1))
 			{
 				ready = false;
+				updateControlsVisibility();
 				pendingLayoutState = saved;
 				pauses.delete('layout');
 				syncAuto();
@@ -1108,6 +1160,7 @@ function createCarousel(sl, o)
 
 		ready = true;
 		pendingLayoutState = null;
+		updateControlsVisibility();
 		buildPagination();
 		updateSlideCount();
 		updateDots(true);
@@ -1496,6 +1549,7 @@ function createCarousel(sl, o)
 		if (!O.length)
 		{
 			ready = false;
+			updateControlsVisibility();
 			destroyPagination();
 			updateSlideCount();
 			pauses.delete('layout');
@@ -1505,6 +1559,214 @@ function createCarousel(sl, o)
 
 		pristine = false;
 		layout(nextIndex < 0 ? 0 : nextIndex);
+	}
+
+	function createControlButton(className, label, symbol)
+	{
+		const button = document.createElement('button');
+
+		button.type = 'button';
+		button.className = className;
+		button.textContent = symbol;
+		button.setAttribute('aria-label', label);
+		button.setAttribute('title', label);
+
+		if (sl.id)
+		{
+			button.setAttribute('aria-controls', sl.id);
+		}
+
+		return button;
+	}
+
+	function isExternalControl(button)
+	{
+		return !!(button && button.nodeType === 1 && button.addEventListener && button.classList && button !== sl && !sl.contains(button));
+	}
+
+	function normalizeControls(value)
+	{
+		let elements = [];
+
+		if (!value)
+		{
+			return elements;
+		}
+
+		if (typeof value === 'string')
+		{
+			try
+			{
+				elements = Array.from(document.querySelectorAll(value));
+			}
+			catch (error)
+			{
+				console.warn('carousel: invalid control selector:', value, error);
+			}
+		}
+		else if (value.nodeType === 1)
+		{
+			elements = [value];
+		}
+		else
+		{
+			try
+			{
+				elements = Array.from(value);
+			}
+			catch (_) {}
+		}
+
+		const unique = [];
+		const seen = new Set();
+
+		elements.forEach(function (el)
+		{
+			if (!isExternalControl(el) || seen.has(el))
+			{
+				return;
+			}
+
+			if (generatedControlsContainer && generatedControlsContainer.contains(el))
+			{
+				return;
+			}
+
+			seen.add(el);
+			unique.push(el);
+		});
+
+		return unique;
+	}
+
+	function setupControls()
+	{
+		const config = o.controlButton;
+
+		if (!config)
+		{
+			return;
+		}
+
+		if (config.addControlButtons)
+		{
+			if (!sl.parentNode)
+			{
+				console.warn('carousel: cannot create navigation buttons without a parent element');
+			}
+			else
+			{
+				generatedControlsContainer = document.createElement('div');
+				generatedControlsContainer.className = 'infinity-slider-controls';
+				generatedControlsContainer.setAttribute('data-infinity-generated-controls', '');
+				generatedControlsContainer.setAttribute('role', 'group');
+				generatedControlsContainer.setAttribute('aria-label', 'Carousel navigation');
+
+				const previous = createControlButton('infinity-slider-prev', 'Previous slide', '←');
+				const next = createControlButton('infinity-slider-next', 'Next slide', '→');
+
+				generatedControlsContainer.appendChild(previous);
+				generatedControlsContainer.appendChild(next);
+				sl.parentNode.insertBefore(generatedControlsContainer, sl.nextSibling);
+
+				prevControls.push(previous);
+				nextControls.push(next);
+			}
+		}
+
+		const customPrevious = normalizeControls(config.prevButton);
+		const customNext = normalizeControls(config.nextButton);
+		const previousSet = new Set(prevControls);
+
+		customPrevious.forEach(function (el)
+		{
+			if (!previousSet.has(el))
+			{
+				previousSet.add(el);
+				prevControls.push(el);
+			}
+		});
+
+		const allPrevious = new Set(prevControls);
+
+		customNext.forEach(function (el)
+		{
+			if (allPrevious.has(el))
+			{
+				console.warn('carousel: the same control element cannot be used for both previous and next actions', el);
+				return;
+			}
+
+			if (nextControls.indexOf(el) === -1)
+			{
+				nextControls.push(el);
+			}
+		});
+
+		prevControls.forEach(function (control)
+		{
+			addListener(control, 'click', function (e)
+			{
+				if (handledControlEvents.has(e))
+				{
+					return;
+				}
+
+				handledControlEvents.add(e);
+				e.preventDefault();
+				api.prev();
+			}, false, listeners);
+		});
+
+		nextControls.forEach(function (control)
+		{
+			addListener(control, 'click', function (e)
+			{
+				if (handledControlEvents.has(e))
+				{
+					return;
+				}
+
+				handledControlEvents.add(e);
+				e.preventDefault();
+				api.next();
+			}, false, listeners);
+		});
+
+		updateControlsVisibility();
+	}
+
+	function setControlHidden(el, hidden)
+	{
+		if (!el)
+		{
+			return;
+		}
+
+		setManagedClass(el, 'hidden', hidden);
+
+		if (el.hasAttribute('hidden') !== hidden)
+		{
+			saveAndSetAttribute(el, 'hidden', hidden ? '' : null);
+		}
+	}
+
+	function updateControlsVisibility()
+	{
+		const canNavigate = ready && O.length > 1 && (inf ? P >= 1 : ms > 1);
+		const hidden = !canNavigate;
+
+		prevControls.forEach(function (control)
+		{
+			setControlHidden(control, hidden);
+		});
+
+		nextControls.forEach(function (control)
+		{
+			setControlHidden(control, hidden);
+		});
+
+		setControlHidden(generatedControlsContainer, hidden);
 	}
 
 	function destroy()
@@ -1554,15 +1816,14 @@ function createCarousel(sl, o)
 		removeListeners(listeners);
 		clearClones();
 
-		o.generatedControls.forEach(function (controls)
+		if (generatedControlsContainer && generatedControlsContainer.parentNode)
 		{
-			if (controls && controls.parentNode)
-			{
-				controls.parentNode.removeChild(controls);
-			}
-		});
+			generatedControlsContainer.parentNode.removeChild(generatedControlsContainer);
+		}
+
 		restoreAttributes();
 		restoreStyles();
+		restoreClasses();
 
 		if (drag)
 		{
@@ -1613,23 +1874,7 @@ function createCarousel(sl, o)
 		destroy: destroy
 	};
 
-	if (o.prevButton && typeof o.prevButton.addEventListener === 'function' && o.prevButton !== sl && !sl.contains(o.prevButton))
-	{
-		addListener(o.prevButton, 'click', function (e)
-		{
-			e.preventDefault();
-			api.prev();
-		}, false, listeners);
-	}
-
-	if (o.nextButton && typeof o.nextButton.addEventListener === 'function' && o.nextButton !== sl && !sl.contains(o.nextButton) && o.nextButton !== o.prevButton)
-	{
-		addListener(o.nextButton, 'click', function (e)
-		{
-			e.preventDefault();
-			api.next();
-		}, false, listeners);
-	}
+	setupControls();
 
 	O = Array.from(sl.children).filter(function (el)
 	{
