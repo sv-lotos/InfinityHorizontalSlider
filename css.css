@@ -25,6 +25,9 @@
 .gallery-outer {
   position: relative;
 }
+.infinity-slider-controls.hidden {
+    display: none;
+}
 .infinity-slider-controls {
     position: absolute;
     top: 50%;
